@@ -21,7 +21,10 @@ class TranscriptionResult:
     transcription_seconds: float
 
 
+
 class _EnergyVAD:
+    """Adaptive energy-based voice activity detector."""
+
     def __init__(self) -> None:
         self.noise_level = 0.003
         self.speech_started = False
@@ -30,17 +33,22 @@ class _EnergyVAD:
     def update(self, samples) -> tuple[float, bool]:
         import numpy as np
 
-        volume = float(np.sqrt(np.mean(samples**2)))
+        volume = float(np.sqrt(np.mean(samples ** 2)))
         threshold = max(0.0045, self.noise_level * 2.8)
         active = volume >= threshold
+
         if active:
             self.speech_started = True
             self.quiet_chunks = 0
         elif self.speech_started:
             self.quiet_chunks += 1
         else:
-            self.noise_level = self.noise_level * 0.9 + volume * 0.1
+            self.noise_level = (
+                self.noise_level * 0.9 + volume * 0.1
+            )
+
         return volume, active
+
 
 
 def _validate_language(language: str, probability: float) -> str:

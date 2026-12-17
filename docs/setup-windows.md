@@ -65,6 +65,41 @@ If Windows blocks microphone access, enable microphone access for desktop apps i
 
 Check it: `Invoke-RestMethod http://127.0.0.1:8000/health`. Interactive docs (development only): http://127.0.0.1:8000/docs.
 
+## 5. Phase 1 Flutter dashboard
+
+The existing shared Flutter application is in `apps\android`. It currently supports Android and can be configured for Windows.
+
+Install Flutter and Visual Studio 2022 Build Tools, then reopen PowerShell and verify:
+
+```powershell
+flutter --version
+flutter doctor -v
+```
+
+If Flutter is installed but `flutter` is not recognized, add its `bin` directory to the user PATH:
+
+```powershell
+$flutterBin = "C:\src\flutter\bin" # replace with the actual Flutter installation
+[Environment]::SetEnvironmentVariable(
+  "Path",
+  [Environment]::GetEnvironmentVariable("Path", "User") + ";$flutterBin",
+  "User"
+)
+```
+
+Close and reopen PowerShell, then verify `flutter --version`.
+
+Configure and run the Windows target:
+
+```powershell
+.\scripts\setup-flutter-windows.ps1
+cd apps\android
+flutter pub get
+flutter run -d windows
+```
+
+The dashboard checks `http://127.0.0.1:8000/api/v1/health` and shows `Backend Connected`, `Connecting`, or `Backend Unavailable`. It never reports success unless the endpoint returns HTTP 200 and a healthy status.
+
 ## 5. Package an executable (later)
 
 Not done in Stage 1. When it is, API keys stay out of the bundle; they come from `.env` or the environment.

@@ -42,6 +42,14 @@ python scripts\generate_key.py        # put the output in .env as AVEN_AI_API_KE
 
 Try in the desktop app: click **Mic** and speak; silence ends capture automatically, or click **Stop listening**. Aven transcribes locally and speaks its reply. **Voice settings** lets you select an installed voice, input language, speed and volume. **Diagnostics** shows microphone, speech, AI-provider and supported-action status. Unknown text uses online AI only when configured; otherwise Aven gives an offline fallback. You can also type: `what time is it`, `what is 12 times 5`, `take a note buy milk`, `add task call mom`, `remind me to study at seven` (Aven asks AM or PM), `open notepad`.
 
+To add the existing Flutter app as a Windows target:
+
+```powershell
+.\scripts\setup-flutter-windows.ps1
+cd apps\android
+flutter run -d windows
+```
+
 ## Layout
 
 ```

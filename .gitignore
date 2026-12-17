@@ -1,5 +1,7 @@
 # secrets and local data
 .env
+.env.*
+!.env.example
 *.db
 *.db-journal
 *.corrupt-*
@@ -7,12 +9,19 @@
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
 # flutter / android
 apps/android/.dart_tool/
 apps/android/build/
 apps/android/.flutter-plugins*
 apps/android/android/local.properties
 apps/android/android/key.properties
+apps/android/windows/.dart_tool/
+apps/android/windows/build/
+frontend/.dart_tool/
+frontend/build/
+frontend/windows/flutter/generated_plugins.cmake
 *.jks
 *.keystore
 # packaging

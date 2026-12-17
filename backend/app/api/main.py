@@ -16,9 +16,13 @@ from __future__ import annotations
 
 import hmac
 import logging
+import platform
+import sys
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.automation.actions import Executor
@@ -76,6 +80,18 @@ def create_app(
         redoc_url=None,
         openapi_url="/openapi.json" if settings.env == "development" else None,
     )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost",
+            "http://127.0.0.1",
+            "http://localhost:3000",
+            "http://localhost:8080",
+        ],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "Authorization", "X-Aven-Key"],
+    )
 
     def require_key(x_aven_key: str | None = Header(default=None)) -> None:
         supplied = (x_aven_key or "").encode("utf-8")
@@ -91,10 +107,45 @@ def create_app(
         if not chat_limiter.allow(client):
             raise HTTPException(status_code=429, detail="Too many requests. Please slow down.")
 
+    @app.get("/")
+    def home() -> dict[str, str]:
+        return {
+            "app": "Aven AI",
+            "message": "Welcome to Aven AI",
+            "status": "online",
+            "version": __version__,
+            "supported_languages": "English, Hindi, Marathi, Urdu",
+        }
+
     @app.get("/health", response_model=HealthOut)
     def health() -> HealthOut:
         info = store.health()
         return HealthOut(status="ok", version=__version__, schema_version=info["schema_version"])
+
+    @app.get("/api/v1/health")
+    def health_v1() -> dict[str, str]:
+        info = store.health()
+        return {
+            "app": "Aven AI",
+            "status": "healthy",
+            "backend": "FastAPI",
+            "version": __version__,
+            "schema_version": str(info["schema_version"]),
+            "supported_languages": "English, Hindi, Marathi, Urdu",
+        }
+
+    @app.get("/api/v1/system/info")
+    def system_info() -> dict[str, object]:
+        return {
+            "app": "Aven AI",
+            "status": "healthy",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "platform": platform.system(),
+            "platform_release": platform.release(),
+            "python": sys.version.split()[0],
+            "version": __version__,
+            "supported_languages": ["English", "Hindi", "Marathi", "Urdu"],
+        }
 
     @app.post(
         "/api/v1/chat",

@@ -4,3 +4,5 @@
 fastapi>=0.115,<1.0
 uvicorn>=0.30
 pydantic>=2.8,<3
+python-dotenv>=1.0,<2
+google-genai>=1.0,<2
