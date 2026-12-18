@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/health_service.dart';
+import '../services/settings_store.dart';
 import '../state/chat_controller.dart';
 import '../widgets/orb.dart';
 import 'chat_screen.dart';
+import 'settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.controller,
-  });
+    SettingsStore? settingsStore,
+  }) : _settingsStore = settingsStore;
 
   final ChatController controller;
+  final SettingsStore? _settingsStore;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -19,6 +24,8 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final HealthService _health = HealthService();
+  late final SettingsStore _settingsStore =
+      widget._settingsStore ?? SettingsStore();
   BackendStatus _status = BackendStatus.connecting;
   String _statusMessage = 'Connecting';
 
@@ -39,12 +46,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _status = BackendStatus.connecting;
       _statusMessage = 'Connecting';
     });
-    final result = await _health.check();
+    late final HealthResult result;
+    try {
+      final settings = await _settingsStore.load();
+      result = await _health.check(serverBaseUrl: settings.baseUrl);
+    } on PlatformException {
+      result = const HealthResult(
+        status: BackendStatus.unavailable,
+        message: 'Secure connection settings could not be read',
+      );
+    } on MissingPluginException {
+      result = const HealthResult(
+        status: BackendStatus.unavailable,
+        message: 'Secure storage is unavailable on this device',
+      );
+    }
     if (!mounted) return;
     setState(() {
       _status = result.status;
       _statusMessage = result.message;
     });
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(store: _settingsStore),
+      ),
+    );
+    if (mounted) await _checkBackend();
   }
 
   Color get _statusColor => switch (_status) {
@@ -64,6 +94,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 builder: (_) => ChatScreen(controller: widget.controller),
               ),
             ),
+            onSettings: _openSettings,
           ),
           Expanded(
             child: SafeArea(
@@ -129,7 +160,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       spacing: 12,
                       runSpacing: 12,
                       children: [
-                        _StatusChip(label: 'Gemini AI', icon: Icons.psychology),
+                        _StatusChip(label: 'AI provider', icon: Icons.psychology),
                         _StatusChip(label: 'Voice', icon: Icons.mic_none),
                         _StatusChip(label: 'English', icon: Icons.language),
                         _StatusChip(label: 'हिंदी', icon: Icons.translate),
@@ -148,9 +179,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.onChat});
+  const _Sidebar({required this.onChat, required this.onSettings});
 
   final VoidCallback onChat;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -178,10 +210,10 @@ class _Sidebar extends StatelessWidget {
               onPressed: null,
               icon: Icon(Icons.mic_none),
             ),
-            const IconButton(
+            IconButton(
               tooltip: 'Settings',
-              onPressed: null,
-              icon: Icon(Icons.settings_outlined),
+              onPressed: onSettings,
+              icon: const Icon(Icons.settings_outlined),
             ),
             const IconButton(
               tooltip: 'System Status',

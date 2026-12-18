@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'settings_store.dart';
+
 enum BackendStatus { connecting, connected, unavailable }
 
 class HealthResult {
@@ -20,14 +22,16 @@ class HealthService {
   HealthService({http.Client? client})
       : _client = client ?? http.Client();
 
-  static const baseUrl = 'http://127.0.0.1:8000';
+  static const baseUrl = SettingsStore.defaultBaseUrl;
   static const timeout = Duration(seconds: 5);
   final http.Client _client;
 
-  Future<HealthResult> check() async {
+  Future<HealthResult> check({String? serverBaseUrl}) async {
     try {
+      final normalizedBaseUrl =
+          (serverBaseUrl ?? baseUrl).replaceFirst(RegExp(r'/+$'), '');
       final response = await _client
-          .get(Uri.parse('$baseUrl/api/v1/health'))
+          .get(Uri.parse('$normalizedBaseUrl/api/v1/health'))
           .timeout(timeout);
 
       if (response.statusCode != 200) {

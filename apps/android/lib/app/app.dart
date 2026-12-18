@@ -46,7 +46,10 @@ class _AvenAppState extends State<AvenApp> {
           brightness: Brightness.dark,
         ),
       ),
-      home: DashboardScreen(controller: _controller),
+      home: DashboardScreen(
+        controller: _controller,
+        settingsStore: _settings,
+      ),
     );
   }
 }

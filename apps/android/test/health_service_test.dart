@@ -7,8 +7,9 @@ import 'package:http/testing.dart';
 
 void main() {
   test('health service reports connected for healthy response', () async {
+    Uri? requestedUrl;
     final client = MockClient((request) async {
-      expect(request.url.path, '/api/v1/health');
+      requestedUrl = request.url;
       return http.Response(
         jsonEncode({'status': 'healthy'}),
         200,
@@ -20,6 +21,27 @@ void main() {
 
     expect(result.status, BackendStatus.connected);
     expect(result.message, 'Backend Connected');
+    expect(
+      requestedUrl,
+      Uri.parse('${HealthService.baseUrl}/api/v1/health'),
+    );
+  });
+
+  test('health check uses the configured server address', () async {
+    Uri? requestedUrl;
+    final service = HealthService(
+      client: MockClient((request) async {
+        requestedUrl = request.url;
+        return http.Response(jsonEncode({'status': 'healthy'}), 200);
+      }),
+    );
+
+    await service.check(serverBaseUrl: 'http://10.0.2.2:8000/');
+
+    expect(
+      requestedUrl,
+      Uri.parse('http://10.0.2.2:8000/api/v1/health'),
+    );
   });
 
   test('health service reports unavailable for server error', () async {
