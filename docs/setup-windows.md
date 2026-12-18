@@ -15,7 +15,7 @@ Copy-Item .env.example .env
 python scripts\generate_key.py
 ```
 
-Open `.env` in a text editor and paste the generated key after `AVEN_AI_API_KEY=`. This key is for the backend API. Online AI is optional: set `AI_PROVIDER=openai` and `AI_API_KEY` to enable it; leave them blank to use the local fallback. Keep `.env` private and out of source control. If PowerShell refuses to run scripts: `Set-ExecutionPolicy -Scope Process Bypass`.
+Open `.env` in a text editor and paste the generated key after `AVEN_AI_API_KEY=`. This key is for the backend API. Online AI is optional: set `AI_PROVIDER` to `openai`, `gemini`, or `claude`, then set `AI_API_KEY`; leave them blank to use the local fallback. Optional `AI_MODEL` overrides the provider's default model. Install backend dependencies from `backend/requirements.txt` to use Gemini or Claude. Aven sends the current prompt and up to 12 previous messages in that conversation to the selected AI provider; private mode skips local storage but still uses the online provider. Keep `.env` private and out of source control. If PowerShell refuses to run scripts: `Set-ExecutionPolicy -Scope Process Bypass`.
 
 Optional, in `.env`:
 

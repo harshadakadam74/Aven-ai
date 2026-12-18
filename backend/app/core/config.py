@@ -15,6 +15,12 @@ from typing import Mapping
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+DEFAULT_AI_MODELS = {
+    "openai": "gpt-4o-mini",
+    "gemini": "gemini-2.5-flash",
+    "claude": "claude-sonnet-4-5",
+    "anthropic": "claude-sonnet-4-5",
+}
 
 
 def _get_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
@@ -77,7 +83,7 @@ class Settings:
     api_key: str = field(default="", repr=False)  # never printed or logged
     ai_provider: str = ""
     ai_api_key: str = field(default="", repr=False)
-    ai_model: str = "gpt-4o-mini"
+    ai_model: str = ""
     ai_base_url: str = "https://api.openai.com/v1"
     ai_timeout_seconds: int = 20
     approved_dirs: tuple[Path, ...] = ()
@@ -101,6 +107,10 @@ class Settings:
         approved = tuple(
             Path(p).expanduser() for p in dirs_raw.split(os.pathsep) if p.strip()
         )
+        ai_provider = env.get("AI_PROVIDER", "").strip().lower()
+        ai_model = env.get("AI_MODEL", "").strip()
+        if not ai_model:
+            ai_model = DEFAULT_AI_MODELS.get(ai_provider, "")
         return cls(
             env=env.get("AVEN_AI_ENV", "development").strip() or "development",
             host=env.get("AVEN_AI_HOST", "127.0.0.1").strip() or "127.0.0.1",
@@ -109,9 +119,9 @@ class Settings:
                 env.get("DATABASE_URL", "sqlite:///./aven_ai.db").strip()
             ),
             api_key=env.get("AVEN_AI_API_KEY", "").strip(),
-            ai_provider=env.get("AI_PROVIDER", "").strip().lower(),
+            ai_provider=ai_provider,
             ai_api_key=env.get("AI_API_KEY", "").strip(),
-            ai_model=env.get("AI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
+            ai_model=ai_model,
             ai_base_url=(
                 env.get("AI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
                 or "https://api.openai.com/v1"

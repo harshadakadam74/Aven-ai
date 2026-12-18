@@ -134,6 +134,13 @@ class ConfigTests(unittest.TestCase):
     def test_defaults_and_overrides(self):
         s = Settings.from_env({})
         self.assertEqual((s.host, s.port, s.database_path, s.api_key), ("127.0.0.1", 8000, "./aven_ai.db", ""))
+        self.assertEqual(s.ai_model, "")
+        self.assertEqual(Settings.from_env({"AI_PROVIDER": "gemini"}).ai_model, "gemini-2.5-flash")
+        self.assertEqual(Settings.from_env({"AI_PROVIDER": "claude"}).ai_model, "claude-sonnet-4-5")
+        self.assertEqual(
+            Settings.from_env({"AI_PROVIDER": "gemini", "AI_MODEL": "custom-model"}).ai_model,
+            "custom-model",
+        )
         self.assertTrue(s.is_loopback)
         s = Settings.from_env({"AVEN_AI_PORT": "9001", "AVEN_AI_CONFIRM_ACTIONS": "yes",
                                "DATABASE_URL": "sqlite:///data/x.db", "AVEN_AI_HOST": "0.0.0.0"})

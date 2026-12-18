@@ -28,8 +28,8 @@ class FakeAIProvider:
         self.response = response
         self.calls = []
 
-    def generate(self, text, language):
-        self.calls.append((text, language))
+    def generate(self, text, language, history=()):
+        self.calls.append((text, language, list(history)))
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
@@ -88,7 +88,29 @@ class ChatBasics(Base):
         service = AssistantService(store, Settings(), ai_provider=provider)
         self.assertEqual(service.handle_text("what is 2 + 2").text, "2 + 2 = 4")
         self.assertEqual(service.handle_text("explain decorators").text, provider.response)
-        self.assertEqual(provider.calls, [("explain decorators", "en")])
+        self.assertEqual(provider.calls, [("explain decorators", "en", [])])
+
+    def test_ai_receives_context_across_persisted_messages(self):
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        provider = FakeAIProvider()
+        service = AssistantService(store, Settings(), ai_provider=provider)
+        first = service.handle_text("explain decorators")
+        service.handle_text("what did I ask?", first.conversation_id)
+        self.assertEqual(provider.calls[1][2], [
+            ("user", "explain decorators"),
+            ("assistant", provider.response),
+        ])
+
+    def test_ai_context_is_limited_to_twelve_messages(self):
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        provider = FakeAIProvider()
+        service = AssistantService(store, Settings(), ai_provider=provider)
+        first = service.handle_text("question 0")
+        for index in range(1, 8):
+            service.handle_text(f"question {index}", first.conversation_id)
+        self.assertEqual(len(provider.calls[-1][2]), 12)
 
     def test_provider_failure_uses_honest_offline_fallback(self):
         store = Store(":memory:")
@@ -126,6 +148,19 @@ class History(Base):
         with self.assertLogs("aven.assistant", level="ERROR"):
             reply = svc.handle_text("what is 2 + 2")
         self.assertEqual(reply.text, "2 + 2 = 4")
+
+    def test_private_context_is_retained_in_memory_but_not_saved(self):
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        provider = FakeAIProvider()
+        service = AssistantService(store, Settings(), ai_provider=provider)
+        first = service.handle_text("remember this conversation", private=True)
+        service.handle_text("what did I say?", first.conversation_id, private=True)
+        self.assertEqual(provider.calls[1][2], [
+            ("user", "remember this conversation"),
+            ("assistant", provider.response),
+        ])
+        self.assertEqual(store.recent_messages(first.conversation_id), [])
 
 
 class Productivity(Base):

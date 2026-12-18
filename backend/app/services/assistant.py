@@ -1,9 +1,8 @@
 """The offline assistant: routes text to intents and carries them out.
 
 ``AssistantService`` is UI-independent. The Windows app calls it in-process and
-the FastAPI layer wraps it for Android. Online AI arrives in a later stage; any
-request it can't handle offline gets an honest "can't do that offline" reply
-instead of being silently dropped.
+the FastAPI layer wraps it for Android. Online AI is optional; any request it
+can't handle offline gets an honest "can't do that offline" reply.
 """
 
 from __future__ import annotations
@@ -30,6 +29,8 @@ from app.services.ai_provider import AIProvider, ProviderError, configured_provi
 log = logging.getLogger("aven.assistant")
 
 MAX_MESSAGE_LENGTH = 2000
+MAX_CONTEXT_MESSAGES = 12
+MAX_EPHEMERAL_CONVERSATIONS = 32
 PENDING_TTL = timedelta(minutes=5)
 
 
@@ -93,6 +94,7 @@ class AssistantService:
         self._pending: dict[str, _Pending] = {}
         self._last_language: dict[str, str] = {}
         self._greetings: dict[str, int] = {}
+        self._ephemeral_history: dict[str, list[tuple[str, str]]] = {}
         self._lock = threading.RLock()
 
     # -- public API -------------------------------------------------------------
@@ -121,17 +123,37 @@ class AssistantService:
         language = detect_language(command, default=self._last_language.get(conv, "en"))
         self._last_language[conv] = language
         lang = REPLY_LANGUAGE[language]
+        history = self._conversation_history(conv, persist)
 
         if persist:
             self._safe_store(lambda: self._store.add_message(conv, "user", text, language))
 
-        reply = self._dispatch(text, command, conv, language, lang)
+        reply = self._dispatch(text, command, conv, language, lang, history)
 
         if persist:
             self._safe_store(
                 lambda: self._store.add_message(conv, "assistant", reply.text, reply.language)
             )
+        else:
+            if (
+                conv not in self._ephemeral_history
+                and len(self._ephemeral_history) >= MAX_EPHEMERAL_CONVERSATIONS
+            ):
+                self._ephemeral_history.pop(next(iter(self._ephemeral_history)))
+            self._ephemeral_history[conv] = (
+                history + [("user", text), ("assistant", reply.text)]
+            )[-MAX_CONTEXT_MESSAGES:]
         return reply
+
+    def _conversation_history(self, conv: str, persist: bool) -> list[tuple[str, str]]:
+        try:
+            if persist:
+                messages = self._store.recent_messages(conv, MAX_CONTEXT_MESSAGES)
+                return [(message.role, message.content) for message in messages]
+            return self._ephemeral_history.get(conv, [])[-MAX_CONTEXT_MESSAGES:]
+        except Exception:
+            log.exception("Could not load conversation history")
+            return []
 
     def _safe_store(self, operation: Callable[[], None]) -> None:
         try:
@@ -139,7 +161,10 @@ class AssistantService:
         except Exception:  # noqa: BLE001 - history must never break a command
             log.exception("Could not save conversation history")
 
-    def _dispatch(self, raw: str, command: str, conv: str, language: str, lang: str) -> Reply:
+    def _dispatch(
+        self, raw: str, command: str, conv: str, language: str, lang: str,
+        history: list[tuple[str, str]],
+    ) -> Reply:
         now = self._clock()
 
         pending = self._pending.pop(conv, None)
@@ -202,7 +227,7 @@ class AssistantService:
             case _:
                 if self._ai_provider is not None:
                     try:
-                        return make(self._ai_provider.generate(raw, language))
+                        return make(self._ai_provider.generate(raw, language, history))
                     except ProviderError as exc:
                         log.warning("Online AI failed; using offline fallback: %s", exc)
                 return make(i18n.text("fallback", lang))
