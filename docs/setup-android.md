@@ -40,6 +40,10 @@ flutter build apk --debug
 The debug APK is written to
 `build\app\outputs\flutter-apk\app-debug.apk`.
 
+The Android home screen uses a dark control-deck layout with a backend health
+card and bottom navigation for Home, AI Console and Settings. Chat and server
+configuration are available; Android voice input is still not implemented.
+
 ## Connect to the backend
 
 Start the backend on the PC and enter its address and `AVEN_AI_API_KEY` in the

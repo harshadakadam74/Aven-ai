@@ -39,11 +39,41 @@ class _AvenAppState extends State<AvenApp> {
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B1020),
+        scaffoldBackgroundColor: const Color(0xFF070B14),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF22D3EE),
-          secondary: const Color(0xFF7C3AED),
           brightness: Brightness.dark,
+        ).copyWith(
+          primary: const Color(0xFF22D3EE),
+          secondary: const Color(0xFF9B8AFB),
+          surface: const Color(0xFF0C1422),
+          error: const Color(0xFFF87171),
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF070B14),
+          foregroundColor: Color(0xFFE8F2FF),
+          elevation: 0,
+          centerTitle: false,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: const Color(0xFF0A111F),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFF20344A)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFF20344A)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFF22D3EE)),
+          ),
         ),
       ),
       home: DashboardScreen(

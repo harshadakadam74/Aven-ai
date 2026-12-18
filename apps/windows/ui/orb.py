@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QTimer, Qt
-from PySide6.QtGui import QBrush, QColor, QPainter, QRadialGradient
+from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 _STATE_COLORS = {
@@ -59,3 +59,30 @@ class OrbWidget(QWidget):
         body.setColorAt(1.0, QColor(outer))
         painter.setBrush(QBrush(body))
         painter.drawEllipse(center, radius, radius)
+
+        painter.setBrush(Qt.NoBrush)
+        inner_ring = QColor(inner)
+        inner_ring.setAlpha(85)
+        painter.setPen(QPen(inner_ring, 1.2))
+        painter.drawEllipse(center, radius * 1.48, radius * 1.48)
+        outer_ring = QColor(outer)
+        outer_ring.setAlpha(112)
+        painter.setPen(QPen(outer_ring, 1, Qt.DashLine))
+        painter.drawEllipse(center, radius * 1.34, radius * 1.34)
+
+        orbit_radius = radius * 1.38
+        orbit = QRectF(
+            center.x() - orbit_radius,
+            center.y() - orbit_radius,
+            orbit_radius * 2,
+            orbit_radius * 2,
+        )
+        painter.save()
+        painter.translate(center)
+        painter.rotate((self._phase * 28) % 360)
+        painter.translate(-center)
+        painter.setPen(QPen(QColor(inner), 2.2, Qt.SolidLine, Qt.RoundCap))
+        painter.drawArc(orbit, 25 * 16, 74 * 16)
+        painter.setPen(QPen(QColor(outer), 2, Qt.SolidLine, Qt.RoundCap))
+        painter.drawArc(orbit, 205 * 16, 42 * 16)
+        painter.restore()

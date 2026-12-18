@@ -1,14 +1,11 @@
-"""Main dashboard window for text chat, spoken replies, status and reminders.
-
-Controls for features that do not exist yet (microphone input and voice
-enrollment) are shown disabled with a tooltip saying which stage adds them.
-"""
+"""Windows dashboard and AI console for chat, voice, status and reminders."""
 
 from __future__ import annotations
 
 import logging
 import threading
 import time
+from datetime import datetime
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, Slot
 from PySide6.QtWidgets import (
@@ -17,6 +14,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -25,6 +23,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSlider,
+    QStackedWidget,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -37,14 +36,82 @@ from ui.speech import SpeechOutput
 from ui.speech_input import listen_and_transcribe, warm_model
 
 STYLE = """
-QWidget { background: #0b1020; color: #e5e9f5; font-family: 'Segoe UI'; font-size: 14px; }
-QLabel#title { font-size: 22px; font-weight: 600; }
-QLabel#tagline, QLabel#status { color: #8b93b0; }
-QTextBrowser, QLineEdit { background: #121a33; border: 1px solid #25305a; border-radius: 12px; padding: 8px; }
-QPushButton { background: #22d3ee; color: #04121a; border: none; border-radius: 12px; padding: 9px 16px; font-weight: 600; }
-QPushButton:hover { background: #67e8f9; }
-QPushButton:disabled { background: #1b2447; color: #5b6488; }
-QCheckBox { color: #8b93b0; }
+QWidget {
+    color: #e8f2ff;
+    font-family: 'Segoe UI';
+    font-size: 13px;
+}
+QMainWindow, QWidget#appRoot { background: #070b14; }
+QFrame#sidebar {
+    background: #0a111f;
+    border: 1px solid #19263b;
+    border-radius: 20px;
+}
+QFrame#hero, QFrame#card, QFrame#composer {
+    background: #0c1422;
+    border: 1px solid #1b2b42;
+    border-radius: 18px;
+}
+QFrame#hero { background: #0a1828; border-color: #174259; }
+QFrame#divider { background: #1a2a3e; max-height: 1px; }
+QLabel#brandMark {
+    background: #0e3445;
+    border: 1px solid #1e7184;
+    border-radius: 12px;
+    color: #67e8f9;
+    font-size: 23px;
+    font-weight: 700;
+}
+QLabel#brandName { color: #f0f9ff; font-size: 18px; font-weight: 700; }
+QLabel#eyebrow { color: #56cde3; font-size: 10px; font-weight: 700; }
+QLabel#pageTitle { color: #f3f8ff; font-size: 25px; font-weight: 650; }
+QLabel#panelTitle { color: #e5efff; font-size: 14px; font-weight: 650; }
+QLabel#muted, QLabel#status, QLabel#detail { color: #8494aa; }
+QLabel#detail { font-size: 11px; }
+QLabel#metric { color: #d7f8ff; font-size: 16px; font-weight: 650; }
+QLabel#clock { color: #a9bdd1; font-size: 12px; }
+QTextBrowser, QLineEdit {
+    background: #080f1c;
+    border: 1px solid #1d3048;
+    border-radius: 13px;
+    padding: 10px;
+    selection-background-color: #0e7490;
+}
+QTextBrowser { padding: 14px; }
+QPushButton {
+    background: #122137;
+    color: #c9d8e9;
+    border: 1px solid #243b55;
+    border-radius: 11px;
+    padding: 10px 14px;
+    font-weight: 600;
+}
+QPushButton:hover { background: #19304a; border-color: #28708a; color: #f0fbff; }
+QPushButton:disabled { background: #111a29; color: #536278; border-color: #1b2737; }
+QPushButton#primary {
+    background: #17b9d1;
+    color: #04121a;
+    border: 0;
+    padding: 12px 18px;
+}
+QPushButton#primary:hover { background: #5ce4f1; }
+QPushButton#navButton {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #8fa0b6;
+    text-align: left;
+    padding: 11px 13px;
+}
+QPushButton#navButton:hover { background: #101f31; color: #dff8ff; }
+QPushButton#navButton:checked {
+    background: #102b3c;
+    border-color: #18536a;
+    color: #78e8f2;
+}
+QCheckBox { color: #9aabc0; spacing: 8px; }
+QCheckBox::indicator { width: 16px; height: 16px; }
+QSlider::groove:horizontal { height: 5px; background: #203047; border-radius: 2px; }
+QSlider::handle:horizontal { width: 14px; margin: -5px 0; background: #45d5e5; border-radius: 7px; }
 """
 
 log = logging.getLogger("aven.windows.ui")
@@ -75,24 +142,17 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._controller = controller
         self._pool = QThreadPool.globalInstance()
-        self.setWindowTitle("Aven AI")
-        self.resize(560, 760)
+        self.setWindowTitle("Aven AI — Personal Assistant")
+        self.setMinimumSize(1024, 700)
+        self.resize(1320, 840)
 
-        root = QWidget()
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(10)
-
-        title = QLabel("Aven AI")
-        title.setObjectName("title")
-        tagline = QLabel("Your AI. Your Voice. Your World.")
-        tagline.setObjectName("tagline")
         self._orb = OrbWidget()
         self._state_label = QLabel("Idle")
         self._state_label.setObjectName("status")
         self._state_label.setAlignment(Qt.AlignCenter)
         self._mode_label = QLabel(controller.mode_label)
         self._mode_label.setObjectName("status")
+        self._mode_label.setWordWrap(True)
         self._input_language = controller.store.get_setting("voice.input_language", "auto")
         if self._input_language not in {"auto", "en", "hi", "mr"}:
             self._input_language = "auto"
@@ -150,33 +210,44 @@ class MainWindow(QMainWindow):
         new_chat = QPushButton("New chat")
         new_chat.clicked.connect(self._new_chat)
 
-        row = QHBoxLayout()
-        row.addWidget(self._input, 1)
-        row.addWidget(self._send_button)
-        tools = QHBoxLayout()
-        tools.addWidget(self._mic)
-        tools.addWidget(self._stop_speaking)
-        tools.addWidget(self._voice_settings)
-        tools.addWidget(self._diagnostics)
-        tools.addStretch(1)
-        actions = QHBoxLayout()
-        actions.addStretch(1)
-        actions.addWidget(new_chat)
-        actions.addWidget(clear)
+        self._new_chat_button = new_chat
+        self._clear_history_button = clear
+        self._clock_label = QLabel()
+        self._clock_label.setObjectName("clock")
+        self._dashboard_provider_label = QLabel(controller.ai_status)
+        self._dashboard_provider_label.setObjectName("metric")
+        self._dashboard_provider_label.setWordWrap(True)
+        self._update_clock()
 
-        for widget in (title, tagline, self._orb, self._state_label):
-            layout.addWidget(widget)
-        layout.addWidget(self._transcript, 1)
-        layout.addLayout(row)
-        layout.addLayout(tools)
-        layout.addLayout(actions)
-        layout.addWidget(self._private)
-        layout.addWidget(self._mode_label)
-        layout.addWidget(self._voice_label)
+        self._nav_buttons: dict[str, QPushButton] = {}
+        self._pages = QStackedWidget()
+        self._dashboard_page = self._build_dashboard()
+        self._conversation_page = self._build_conversation()
+        self._pages.addWidget(self._dashboard_page)
+        self._pages.addWidget(self._conversation_page)
+
+        root = QWidget()
+        root.setObjectName("appRoot")
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(14)
+        layout.addWidget(self._build_sidebar())
+
+        workspace = QVBoxLayout()
+        workspace.setContentsMargins(8, 4, 8, 4)
+        workspace.setSpacing(14)
+        workspace.addLayout(self._build_topbar())
+        workspace.addWidget(self._pages, 1)
+        layout.addLayout(workspace, 1)
+
         self.setCentralWidget(root)
         self.setStyleSheet(STYLE)
 
         self._append("Aven", "Hi! Type a message to get started. Say “help” to see what I can do offline.")
+
+        self._clock_timer = QTimer(self)
+        self._clock_timer.timeout.connect(self._update_clock)
+        self._clock_timer.start(30_000)
 
         self._reminder_timer = QTimer(self)
         self._reminder_timer.timeout.connect(self._check_reminders)
@@ -187,6 +258,302 @@ class MainWindow(QMainWindow):
         worker.signals.done.connect(self._on_speech_ready)
         worker.signals.failed.connect(self._on_speech_unavailable)
         self._pool.start(worker)
+
+    def _build_sidebar(self) -> QFrame:
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(224)
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(16, 20, 16, 16)
+        layout.setSpacing(10)
+
+        brand = QHBoxLayout()
+        mark = QLabel("A")
+        mark.setObjectName("brandMark")
+        mark.setAlignment(Qt.AlignCenter)
+        mark.setFixedSize(44, 44)
+        brand_text = QVBoxLayout()
+        name = QLabel("AVEN AI")
+        name.setObjectName("brandName")
+        descriptor = QLabel("PERSONAL INTELLIGENCE")
+        descriptor.setObjectName("eyebrow")
+        brand_text.addWidget(name)
+        brand_text.addWidget(descriptor)
+        brand.addWidget(mark)
+        brand.addLayout(brand_text, 1)
+        layout.addLayout(brand)
+        layout.addSpacing(26)
+
+        section = QLabel("WORKSPACE")
+        section.setObjectName("eyebrow")
+        layout.addWidget(section)
+        layout.addWidget(self._make_nav_button("01   Overview", "nav_overview", "overview"))
+        layout.addWidget(self._make_nav_button("02   AI Console", "nav_chat", "conversation"))
+        layout.addSpacing(18)
+
+        tools_label = QLabel("TOOLS")
+        tools_label.setObjectName("eyebrow")
+        layout.addWidget(tools_label)
+        voice = QPushButton("Voice settings")
+        voice.setObjectName("navButton")
+        voice.clicked.connect(self._open_voice_settings)
+        layout.addWidget(voice)
+        diagnostics = QPushButton("System diagnostics")
+        diagnostics.setObjectName("navButton")
+        diagnostics.clicked.connect(self._show_diagnostics)
+        layout.addWidget(diagnostics)
+
+        divider = QFrame()
+        divider.setObjectName("divider")
+        divider.setFixedHeight(1)
+        layout.addWidget(divider)
+        provider_title = QLabel("AI PROVIDER")
+        provider_title.setObjectName("eyebrow")
+        layout.addWidget(provider_title)
+        layout.addWidget(self._mode_label)
+        layout.addStretch(1)
+
+        local_label = QLabel("WINDOWS DESKTOP")
+        local_label.setObjectName("eyebrow")
+        layout.addWidget(local_label)
+        local_detail = QLabel("Approved actions only")
+        local_detail.setObjectName("detail")
+        layout.addWidget(local_detail)
+        return sidebar
+
+    def _make_nav_button(self, text: str, name: str, page: str) -> QPushButton:
+        button = QPushButton(text)
+        button.setObjectName("navButton")
+        button.setProperty("nav", True)
+        button.setCheckable(True)
+        button.clicked.connect(
+            lambda _checked=False, target=page: self._navigate(target)
+        )
+        self._nav_buttons[name] = button
+        if page == "overview":
+            button.setChecked(True)
+        return button
+
+    def _build_topbar(self) -> QHBoxLayout:
+        header = QHBoxLayout()
+        title_box = QVBoxLayout()
+        eyebrow = QLabel("AVEN / WINDOWS INTERFACE")
+        eyebrow.setObjectName("eyebrow")
+        title = QLabel("Personal AI workspace")
+        title.setObjectName("panelTitle")
+        title_box.addWidget(eyebrow)
+        title_box.addWidget(title)
+        header.addLayout(title_box)
+        header.addStretch(1)
+        self._clock_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        header.addWidget(self._clock_label)
+        return header
+
+    def _build_dashboard(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(14)
+
+        heading = QVBoxLayout()
+        eyebrow = QLabel("CONTROL DECK   /   01")
+        eyebrow.setObjectName("eyebrow")
+        title = QLabel("Welcome to Aven")
+        title.setObjectName("pageTitle")
+        subtitle = QLabel("Your voice-first workspace, ready when you are.")
+        subtitle.setObjectName("muted")
+        heading.addWidget(eyebrow)
+        heading.addWidget(title)
+        heading.addWidget(subtitle)
+        layout.addLayout(heading)
+
+        content = QHBoxLayout()
+        content.setSpacing(14)
+        hero = QFrame()
+        hero.setObjectName("hero")
+        hero_layout = QHBoxLayout(hero)
+        hero_layout.setContentsMargins(22, 18, 22, 18)
+        hero_layout.setSpacing(14)
+        intro = QVBoxLayout()
+        core_label = QLabel("AVEN CORE   /   READY")
+        core_label.setObjectName("eyebrow")
+        intro_title = QLabel("A smarter way\nto get things done.")
+        intro_title.setStyleSheet("font-size: 23px; font-weight: 650; color: #f0f8ff;")
+        intro_title.setWordWrap(True)
+        intro_detail = QLabel(
+            "Chat, speak, manage reminders, and use approved desktop actions."
+        )
+        intro_detail.setObjectName("muted")
+        intro_detail.setWordWrap(True)
+        state_caption = QLabel("ASSISTANT STATE")
+        state_caption.setObjectName("eyebrow")
+        self._state_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self._state_label.setStyleSheet("font-size: 15px; color: #9cebf3; font-weight: 600;")
+        open_console = QPushButton("Open AI console")
+        open_console.setObjectName("primary")
+        open_console.clicked.connect(
+            lambda _checked=False: self._navigate("conversation")
+        )
+        intro.addWidget(core_label)
+        intro.addSpacing(8)
+        intro.addWidget(intro_title)
+        intro.addWidget(intro_detail)
+        intro.addSpacing(10)
+        intro.addWidget(state_caption)
+        intro.addWidget(self._state_label)
+        intro.addStretch(1)
+        intro.addWidget(open_console, 0, Qt.AlignLeft)
+        hero_layout.addLayout(intro, 3)
+
+        orb_column = QVBoxLayout()
+        orb_column.addStretch(1)
+        self._orb.setMinimumSize(230, 230)
+        self._orb.setMaximumSize(300, 300)
+        orb_column.addWidget(self._orb, 0, Qt.AlignCenter)
+        orb_caption = QLabel("VOICE / TEXT / INTELLIGENCE")
+        orb_caption.setObjectName("eyebrow")
+        orb_caption.setAlignment(Qt.AlignCenter)
+        orb_column.addWidget(orb_caption)
+        orb_column.addStretch(1)
+        hero_layout.addLayout(orb_column, 2)
+        content.addWidget(hero, 2)
+
+        quick = QFrame()
+        quick.setObjectName("card")
+        quick_layout = QVBoxLayout(quick)
+        quick_layout.setContentsMargins(18, 18, 18, 18)
+        quick_layout.setSpacing(10)
+        quick_title = QLabel("QUICK ACCESS")
+        quick_title.setObjectName("eyebrow")
+        quick_layout.addWidget(quick_title)
+        chat_button = QPushButton("Start a conversation")
+        chat_button.clicked.connect(
+            lambda _checked=False: self._navigate("conversation")
+        )
+        voice_button = QPushButton("Configure voice")
+        voice_button.clicked.connect(self._open_voice_settings)
+        diagnostics_button = QPushButton("Check system status")
+        diagnostics_button.clicked.connect(self._show_diagnostics)
+        quick_layout.addWidget(chat_button)
+        quick_layout.addWidget(voice_button)
+        quick_layout.addWidget(diagnostics_button)
+        quick_layout.addStretch(1)
+        trust = QLabel("Desktop actions remain allowlisted.")
+        trust.setObjectName("detail")
+        trust.setWordWrap(True)
+        quick_layout.addWidget(trust)
+        content.addWidget(quick, 1)
+        layout.addLayout(content, 1)
+
+        status_grid = QHBoxLayout()
+        status_grid.setSpacing(12)
+        status_grid.addWidget(
+            self._make_status_card(
+                "AI PROVIDER",
+                self._dashboard_provider_label,
+                "Configured from your private .env settings",
+            )
+        )
+        status_grid.addWidget(
+            self._make_status_card(
+                "VOICE PIPELINE",
+                self._voice_label,
+                "Speech services load locally on this PC",
+            )
+        )
+        language_value = QLabel("English  ·  हिंदी  ·  मराठी")
+        language_value.setObjectName("metric")
+        status_grid.addWidget(
+            self._make_status_card(
+                "LANGUAGES",
+                language_value,
+                "Voice recognition language can be selected in settings",
+            )
+        )
+        layout.addLayout(status_grid)
+        return page
+
+    def _make_status_card(self, heading: str, value: QLabel, detail: str) -> QFrame:
+        card = QFrame()
+        card.setObjectName("card")
+        card.setMinimumHeight(112)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 13, 16, 13)
+        card_layout.setSpacing(5)
+        title = QLabel(heading)
+        title.setObjectName("eyebrow")
+        value.setWordWrap(True)
+        detail_label = QLabel(detail)
+        detail_label.setObjectName("detail")
+        detail_label.setWordWrap(True)
+        card_layout.addWidget(title)
+        card_layout.addWidget(value, 1)
+        card_layout.addWidget(detail_label)
+        return card
+
+    def _build_conversation(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(12)
+
+        heading = QHBoxLayout()
+        title_box = QVBoxLayout()
+        eyebrow = QLabel("CONVERSATION   /   HISTORY CONTROL")
+        eyebrow.setObjectName("eyebrow")
+        title = QLabel("AI Console")
+        title.setObjectName("pageTitle")
+        title_box.addWidget(eyebrow)
+        title_box.addWidget(title)
+        heading.addLayout(title_box)
+        heading.addStretch(1)
+        self._new_chat_button.setObjectName("navButton")
+        self._clear_history_button.setObjectName("navButton")
+        heading.addWidget(self._new_chat_button)
+        heading.addWidget(self._clear_history_button)
+        layout.addLayout(heading)
+
+        self._transcript.setObjectName("transcript")
+        self._transcript.setOpenExternalLinks(False)
+        layout.addWidget(self._transcript, 1)
+
+        composer = QFrame()
+        composer.setObjectName("composer")
+        composer_layout = QVBoxLayout(composer)
+        composer_layout.setContentsMargins(12, 10, 12, 10)
+        composer_layout.setSpacing(8)
+        input_row = QHBoxLayout()
+        input_row.setSpacing(8)
+        self._input.setPlaceholderText("Ask Aven anything…")
+        self._send_button.setObjectName("primary")
+        input_row.addWidget(self._input, 1)
+        input_row.addWidget(self._send_button)
+        composer_layout.addLayout(input_row)
+
+        controls = QHBoxLayout()
+        controls.addWidget(self._mic)
+        controls.addWidget(self._stop_speaking)
+        controls.addWidget(self._voice_settings)
+        controls.addWidget(self._diagnostics)
+        controls.addStretch(1)
+        controls.addWidget(self._private)
+        composer_layout.addLayout(controls)
+        layout.addWidget(composer)
+        return page
+
+    def _navigate(self, page: str) -> None:
+        if page == "conversation":
+            self._pages.setCurrentWidget(self._conversation_page)
+            self._nav_buttons["nav_chat"].setChecked(True)
+            self._nav_buttons["nav_overview"].setChecked(False)
+            self._input.setFocus()
+            return
+        self._pages.setCurrentWidget(self._dashboard_page)
+        self._nav_buttons["nav_overview"].setChecked(True)
+        self._nav_buttons["nav_chat"].setChecked(False)
+
+    def _update_clock(self) -> None:
+        self._clock_label.setText(datetime.now().strftime("%a, %d %b  ·  %I:%M %p"))
 
     # -- helpers ----------------------------------------------------------------
 
@@ -543,6 +910,7 @@ class MainWindow(QMainWindow):
         self._append("Aven", f"Deleted {count} saved conversation(s).")
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        self._clock_timer.stop()
         self._reminder_timer.stop()
         if self._listen_stop is not None:
             self._listen_stop.set()

@@ -49,7 +49,14 @@ class _AvenOrbState extends State<AvenOrb> with SingleTickerProviderStateMixin {
           return SizedBox(
             width: widget.size,
             height: widget.size,
-            child: CustomPaint(painter: _OrbPainter(inner, outer, pulse)),
+            child: CustomPaint(
+              painter: _OrbPainter(
+                inner,
+                outer,
+                pulse,
+                _controller.value * 2 * math.pi,
+              ),
+            ),
           );
         },
       ),
@@ -58,11 +65,12 @@ class _AvenOrbState extends State<AvenOrb> with SingleTickerProviderStateMixin {
 }
 
 class _OrbPainter extends CustomPainter {
-  _OrbPainter(this.inner, this.outer, this.pulse);
+  _OrbPainter(this.inner, this.outer, this.pulse, this.phase);
 
   final Color inner;
   final Color outer;
   final double pulse;
+  final double phase;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -82,9 +90,35 @@ class _OrbPainter extends CustomPainter {
         colors: [inner, outer],
       ).createShader(Rect.fromCircle(center: center, radius: radius));
     canvas.drawCircle(center, radius, body);
+
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = Color.fromRGBO(inner.red, inner.green, inner.blue, 0.38);
+    canvas.drawCircle(center, radius * 1.48, ringPaint);
+
+    final orbitRect = Rect.fromCircle(center: center, radius: radius * 1.38);
+    final orbitPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..color = Color.fromRGBO(outer.red, outer.green, outer.blue, 0.9);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(phase * 0.12);
+    canvas.translate(-center.dx, -center.dy);
+    canvas.drawArc(orbitRect, 0.3, 1.3, false, orbitPaint);
+    orbitPaint
+      ..strokeWidth = 1
+      ..color = Color.fromRGBO(inner.red, inner.green, inner.blue, 0.6);
+    canvas.drawArc(orbitRect, math.pi + 0.6, 0.8, false, orbitPaint);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_OrbPainter old) =>
-      old.pulse != pulse || old.inner != inner || old.outer != outer;
+      old.pulse != pulse ||
+      old.phase != phase ||
+      old.inner != inner ||
+      old.outer != outer;
 }

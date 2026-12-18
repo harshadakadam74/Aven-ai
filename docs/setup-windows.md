@@ -53,6 +53,8 @@ Run `python scripts/run_tests.py` to see the current backend and Windows test re
 
 The first desktop launch downloads the Whisper tiny multilingual model if needed, then warms it in the background; text chat stays available while **Mic** shows **Loading voice…**. After it is ready, speech recognition runs locally with automatic English, Hindi, Marathi and Hinglish-compatible detection. Click **Mic** to start recording; silence ends capture automatically, or click **Stop listening**. Voice diagnostics report capture, transcription, processing and speaking durations. Replies use installed Windows voices, selectable in **Voice settings**. The **Diagnostics** dialog shows microphone access, speech engine readiness, provider configuration and the supported Windows action registry. Audio is not sent to the online AI provider.
 
+The desktop opens to the **Overview** dashboard. Use the sidebar's **AI Console** for conversations; voice settings and system diagnostics remain available from the sidebar and console controls.
+
 To run the app directly without activating the virtual environment, execute `python apps/windows/main.py` from the repository root after activating the environment.
 
 If Windows blocks microphone access, enable microphone access for desktop apps in **Settings > Privacy & security > Microphone**. The app uses the default Windows recording device.
